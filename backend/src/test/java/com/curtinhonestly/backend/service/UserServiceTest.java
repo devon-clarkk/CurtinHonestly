@@ -199,6 +199,22 @@ class UserServiceTest {
         verifyNoInteractions(emailService);
     }
 
+    @Test
+    void createUser_stampsATokenCutOffSoTokensForAnEarlierAccountAtTheSameAddressAreRejected() {
+        // Tokens carry the email as their subject. Without a cut-off, a token minted for
+        // a deleted (or re-addressed) account would load whoever registers that address
+        // next. Whole seconds, so a token minted in the same second as signup still works.
+        when(userRepo.findByEmail("newbie@gmail.com")).thenReturn(java.util.Optional.empty());
+        when(passwordEncoder.encode("password123")).thenReturn("hashed");
+        when(userRepo.saveAndFlush(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        java.time.Instant before = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        User created = service().createUser("newbie@gmail.com", "password123");
+
+        assertThat(created.getTokensValidAfter()).isBetween(before, java.time.Instant.now());
+        assertThat(created.getTokensValidAfter().getNano()).isZero();
+    }
+
     // ---- admin alerts ----
 
     @Test

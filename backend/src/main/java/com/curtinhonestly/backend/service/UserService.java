@@ -64,6 +64,12 @@ public class UserService {
         // never granted by the email suffix alone. New accounts start unverified.
         user.setVerifiedStudent(false);
         user.setRoles(List.of(UserRole.ROLE_USER));
+        // Tokens carry the email as their subject, so a token minted for an earlier
+        // account at this address (since deleted, or moved to another email) would
+        // otherwise load this new account. Stamping the cut-off at creation rejects
+        // every token issued before the account existed. Whole seconds, to match the
+        // JWT `iat` granularity, so a token minted in the same second still works.
+        user.setTokensValidAfter(Instant.now().truncatedTo(ChronoUnit.SECONDS));
 
         Set<Campaign> enrolments = campaigns == null ? Set.of() : new HashSet<>(campaigns);
         if (!enrolments.isEmpty()) {
@@ -114,6 +120,8 @@ public class UserService {
         user.setPassword(passwordEncoder.encode(password));
         user.setVerifiedStudent(StudentEmailValidator.isStudentEmail(normalizedEmail));
         user.setRoles(List.of(UserRole.ROLE_ADMIN, UserRole.ROLE_USER));
+        // Same cut-off as createUser: no token minted before this account existed.
+        user.setTokensValidAfter(Instant.now().truncatedTo(ChronoUnit.SECONDS));
 
         User savedUser = userRepo.saveAndFlush(user);
         log.info("Admin user created successfully with ID: {}", savedUser.getId());
