@@ -173,7 +173,11 @@ public class AdminNotificationService {
     public void reviewCreated(Review review) {
         String unitCode = review.getUnit() != null ? orDash(review.getUnit().getCode()) : "unknown";
         String unitName = review.getUnit() != null ? orDash(review.getUnit().getName()) : "";
-        String author = review.getUser() != null ? orDash(review.getUser().getEmail()) : "anonymous";
+        // No author here: alerts travel through a third-party mail relay into an
+        // inbox, and pairing a review with its author's email there undoes the
+        // anonymity the site promises. Admins can look the author up in the
+        // dashboard by review id.
+        String reviewId = orDash(review.getId());
         String rating = review.getRating() + "/5";
         String workload = review.getWorkload() + "/10";
         String grade = review.getFinalGrade() == null ? "Not given" : String.valueOf(review.getFinalGrade());
@@ -193,14 +197,14 @@ public class AdminNotificationService {
                 Final grade: %s
                 Term: %s
                 Lecturer: %s
-                Author: %s
+                Review ID: %s
                 Posted: %s
 
                 %s
 
                 Unit page: %s
                 Moderate: %s/operations
-                """.formatted(unitCode, unitName, rating, workload, grade, term, professor, author, when,
+                """.formatted(unitCode, unitName, rating, workload, grade, term, professor, reviewId, when,
                 body.isEmpty() ? "(no review text)" : body, unitUrl, adminBaseUrl);
         String html = htmlEmail("New review: " + escape(unitCode),
                 "<p>A new review was posted on CurtinHonestly.</p>"
@@ -211,7 +215,7 @@ public class AdminNotificationService {
                                 {"Final grade", grade},
                                 {"Term", term},
                                 {"Lecturer", professor},
-                                {"Author", author},
+                                {"Review ID", reviewId},
                                 {"Posted", when}})
                         + quote(body.isEmpty() ? "(no review text)" : body)
                         + "<p><a href=\"" + escape(unitUrl) + "\">Open the unit page</a></p>",
@@ -220,8 +224,9 @@ public class AdminNotificationService {
     }
 
     public void reviewFlagged(Review review, User flaggedBy, String reason) {
+        // The reporter stays out of the email for the same reason the author does
+        // in reviewCreated; the dashboard keeps who flagged what.
         String unitCode = review.getUnit() != null ? orDash(review.getUnit().getCode()) : "unknown";
-        String reporter = flaggedBy != null ? orDash(flaggedBy.getEmail()) : "unknown";
         String why = orDash(reason);
         String body = excerpt(review.getReviewText());
 
@@ -229,20 +234,18 @@ public class AdminNotificationService {
                 A review was flagged on CurtinHonestly.
 
                 Unit: %s
-                Reported by: %s
                 Reason: %s
                 Review ID: %s
 
                 %s
 
                 Review flags: %s/operations
-                """.formatted(unitCode, reporter, why, orDash(review.getId()),
+                """.formatted(unitCode, why, orDash(review.getId()),
                 body.isEmpty() ? "(no review text)" : body, adminBaseUrl);
         String html = htmlEmail("Review flagged: " + escape(unitCode),
                 "<p>A review was flagged on CurtinHonestly.</p>"
                         + facts(new String[][]{
                                 {"Unit", unitCode},
-                                {"Reported by", reporter},
                                 {"Reason", why},
                                 {"Review ID", orDash(review.getId())}})
                         + quote(body.isEmpty() ? "(no review text)" : body),

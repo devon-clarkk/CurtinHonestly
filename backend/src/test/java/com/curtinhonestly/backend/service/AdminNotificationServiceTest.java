@@ -147,10 +147,13 @@ class AdminNotificationServiceTest {
         assertThat(subjectCaptor.getValue()).isEqualTo("New review: ISYS1000 (4/5)");
         assertThat(textCaptor.getValue())
                 .contains("ISYS1000 Introduction to Business Information Systems")
-                .contains("alice@student.curtin.edu.au")
+                .contains("Review ID")
                 .contains("https://www.curtinhonestly.com/units/ISYS1000");
         // A student's review text is untrusted; the HTML part must never carry it raw.
         assertThat(htmlCaptor.getValue()).doesNotContain("<script>").contains("&lt;script&gt;");
+        // The author's identity never leaves the dashboard.
+        assertThat(textCaptor.getValue()).doesNotContain("alice@student.curtin.edu.au");
+        assertThat(htmlCaptor.getValue()).doesNotContain("alice@student.curtin.edu.au");
     }
 
     @Test
@@ -186,7 +189,7 @@ class AdminNotificationServiceTest {
         // Signups are on by default but were not ticked when the page was saved.
         verify(emailService, never()).send(anyString(), startsWith("New CurtinHonestly signup"), anyString(), anyString());
         verify(emailService).send(eq("other@example.test"), eq("Review flagged: ISYS1000"), textCaptor.capture(), anyString());
-        assertThat(textCaptor.getValue()).contains("bob@student.curtin.edu.au").contains("spam");
+        assertThat(textCaptor.getValue()).contains("spam").doesNotContain("bob@student.curtin.edu.au");
     }
 
     @Test
