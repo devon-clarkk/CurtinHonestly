@@ -43,6 +43,12 @@ public final class RecommendationWeights {
     public static final int NEIGHBOUR_LIMIT = 25;
     public static final double NEIGHBOUR_MIN_SIMILARITY = 0.1;
     public static final int MIN_REVIEWS_FOR_PERSONALISED = 2;
+    // k-anonymity floor: a unit is only scored, explained or counted when at
+    // least this many neighbours reviewed it. With one or two supporters the
+    // reasons ("1 similar student would not take this again") describe a single
+    // identifiable review, and probing units links that student's anonymous
+    // reviews into one profile. Not tuned; privacy, not accuracy.
+    public static final int MIN_SUPPORTERS = 3;
 
     // Output lists. Tuned.
     public static final double RECOMMEND_THRESHOLD = 0.35;

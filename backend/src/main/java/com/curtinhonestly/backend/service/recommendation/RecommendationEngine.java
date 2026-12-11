@@ -35,6 +35,7 @@ import static com.curtinhonestly.backend.service.recommendation.RecommendationWe
 import static com.curtinhonestly.backend.service.recommendation.RecommendationWeights.MAX_REASONS;
 import static com.curtinhonestly.backend.service.recommendation.RecommendationWeights.MIN_REVIEWS_FOR_PERSONALISED;
 import static com.curtinhonestly.backend.service.recommendation.RecommendationWeights.RATING_RANGE;
+import static com.curtinhonestly.backend.service.recommendation.RecommendationWeights.MIN_SUPPORTERS;
 import static com.curtinhonestly.backend.service.recommendation.RecommendationWeights.SIMILAR_MIN_CO_REVIEWERS;
 import static com.curtinhonestly.backend.service.recommendation.RecommendationWeights.SIMILAR_MIN_CO_REVIEW_ITEMS;
 import static com.curtinhonestly.backend.service.recommendation.RecommendationWeights.SIMILAR_UNITS_LIMIT;
@@ -124,7 +125,7 @@ public final class RecommendationEngine {
      * How well one unit fits a student, from the same neighbourhood the For You
      * page uses. REVIEWED wins over everything: the student already knows.
      * COLD_START mirrors the page's cold start. NO_SIGNAL means the student has
-     * enough reviews but no neighbour has reviewed this unit.
+     * enough reviews but fewer than MIN_SUPPORTERS neighbours have reviewed this unit.
      */
     public RecommendationUnitMatchDTO matchFor(String userId, Set<String> completedUnitCodes, String unitCode) {
         TasteProfile target = model.profile(userId);
@@ -143,7 +144,7 @@ public final class RecommendationEngine {
                 supports.add(new Support(neighbour, affinity));
             }
         }
-        if (supports.isEmpty()) {
+        if (supports.size() < MIN_SUPPORTERS) {
             return RecommendationUnitMatchDTO.of(State.NO_SIGNAL, basedOn);
         }
         Candidate candidate = score(unitCode, supports);
@@ -172,7 +173,7 @@ public final class RecommendationEngine {
                 .toList();
     }
 
-    /** Every unit at least one neighbour reviewed, scored, minus the excluded set. Unordered. */
+    /** Every unit at least MIN_SUPPORTERS neighbours reviewed, scored, minus the excluded set. Unordered. */
     private List<Candidate> scoreCandidates(List<Neighbour> neighbours, Set<String> excluded) {
         Map<String, List<Support>> supports = new HashMap<>();
         for (Neighbour neighbour : neighbours) {
@@ -183,6 +184,7 @@ public final class RecommendationEngine {
             });
         }
         return supports.entrySet().stream()
+                .filter(e -> e.getValue().size() >= MIN_SUPPORTERS)
                 .map(e -> score(e.getKey(), e.getValue()))
                 .toList();
     }
