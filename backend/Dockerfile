@@ -22,11 +22,15 @@ RUN ./gradlew bootJar -x test --no-daemon
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 
-# Install curl and python (needed for seeder script)
-RUN apk add --no-cache curl python3 py3-requests
+# Run as an unprivileged user so a compromise of the JVM does not get root
+# in the container. curl and python were only needed by the seeder below,
+# which is commented out, so they are no longer installed.
+RUN addgroup -S app && adduser -S -G app -H -s /sbin/nologin app
 
 # Copy only the bootable JAR
-COPY --from=build /app/build/libs/*-SNAPSHOT.jar app.jar
+COPY --from=build --chown=app:app /app/build/libs/*-SNAPSHOT.jar app.jar
+
+USER app
 
 # # Copy the seeder scripts and data
 # COPY populate_db.sh generate_reviews.py ./
