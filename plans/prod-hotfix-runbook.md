@@ -11,7 +11,7 @@ Deploys are via **GitHub Actions only** (`.github/workflows/deploy-backend.yml`)
 ## 1. Secret rotation — not required
 
 `jwt-secret`/`database-password` in dev and prod are already distinct real values, separate from the
-local-only fallback (`tG4Mz8q7Rs2Lp9FnXKp7dWsYmYeTb4H3` / `CurtinHonestly`) that was removed from
+local-only fallback ([redacted] / [redacted]) that was removed from
 `application.yml` and `docker-compose.yml`. That fallback was never relied on in dev/prod, so no
 rotation is needed. The code change (fail-fast if `jwt-secret`/`database-password` is unset) is still
 worth keeping as defense-in-depth against a future config gap — it just doesn't require any action now.

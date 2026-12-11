@@ -19,10 +19,10 @@ on:
           - dev
           - prod
 
+# Least privilege by default. Only the deploy job needs to sign in to Azure
+# with OIDC and push the image to GHCR, so it asks for those itself.
 permissions:
-  id-token: write
   contents: read
-  packages: write
 
 jobs:
   resolve-environment:
@@ -45,6 +45,10 @@ jobs:
     needs: resolve-environment
     runs-on: ubuntu-latest
     environment: ${{ needs.resolve-environment.outputs.environment }}
+    permissions:
+      id-token: write
+      contents: read
+      packages: write
     env:
       DEPLOY_ENV: ${{ needs.resolve-environment.outputs.environment }}
       IMAGE: ghcr.io/${{ github.repository_owner }}/curtinhonestly-backend:${{ github.sha }}
