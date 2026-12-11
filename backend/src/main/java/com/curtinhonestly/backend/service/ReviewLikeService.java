@@ -62,8 +62,10 @@ public class ReviewLikeService {
             return new ReviewLikeResponseDTO(refreshed.getId(), refreshed.getLikeCount(), true);
         }
 
-        review.setLikeCount(review.getLikeCount() + 1);
-        Review savedReview = reviewRepo.save(review);
+        reviewRepo.incrementLikeCount(review.getId());
+        int likeCount = reviewRepo.findLikeCountById(review.getId()).orElse(review.getLikeCount() + 1);
+        review.setLikeCount(likeCount);
+        Review savedReview = review;
 
         // Likes can unlock campaign entries for the liker (minLikesGiven) and
         // for the review author (minLikesReceived) once thresholds are met.
@@ -85,8 +87,11 @@ public class ReviewLikeService {
         }
 
         reviewLikeRepo.delete(existing.get());
-        review.setLikeCount(Math.max(0, review.getLikeCount() - 1));
-        Review savedReview = reviewRepo.save(review);
+        reviewRepo.decrementLikeCount(review.getId());
+        int likeCount = reviewRepo.findLikeCountById(review.getId())
+                .orElse(Math.max(0, review.getLikeCount() - 1));
+        review.setLikeCount(likeCount);
+        Review savedReview = review;
 
         // Unlike never revokes earned tokens (same policy as review delete), but
         // progress counters for remaining awards should reflect the new state.

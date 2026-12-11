@@ -21,6 +21,7 @@ import java.util.Map;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -143,5 +144,51 @@ class ExceptionHandlerTest {
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.error", is("An unexpected error occurred. Please try again later.")))
                 .andExpect(jsonPath("$.error", not(containsString("UNIT-CODE-THAT-DOES-NOT-EXIST"))));
+    }
+
+    @Test
+    void unconvertibleQueryParameterIsA400NotA500() throws Exception {
+        mockMvc.perform(get("/units").param("level", "NOT_A_LEVEL"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error", is("Invalid value for parameter 'level'.")));
+    }
+
+    @Test
+    void oversizedUnitPageIsClampedRatherThanServed() throws Exception {
+        mockMvc.perform(get("/units").param("size", "1000000").param("page", "-4"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.size", is(2000)))
+                .andExpect(jsonPath("$.number", is(0)));
+    }
+
+    @Test
+    void loginRejectsAnEmailCarryingALineBreak() throws Exception {
+        // Validation runs before the controller body, so a CR/LF never reaches the
+        // login log line, where it could forge entries.
+        mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "email", "someone@student.curtin.edu.au\r\nINFO forged line",
+                                "password", "password123"))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void registerRejectsAPasswordLongerThanBcryptCanHash() throws Exception {
+        mockMvc.perform(post("/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "email", "long-pass@student.curtin.edu.au",
+                                "password", "p".repeat(73)))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void malformedJsonBodyIsA400() throws Exception {
+        mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{not json"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error", is("Malformed request body.")));
     }
 }

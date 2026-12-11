@@ -85,8 +85,13 @@ public class AdminService {
         );
     }
 
+    static final int MAX_ANALYTICS_DAYS = 365;
+    static final int MAX_REVIEW_PAGE_SIZE = 100;
+
     public AdminAnalyticsDTO getAnalytics(int days) {
-        int periodDays = Math.max(1, days);
+        // Capped: buildTimeSeries allocates one bucket per day, so an unbounded
+        // value (days=2147483647) would run the server out of memory.
+        int periodDays = Math.min(Math.max(1, days), MAX_ANALYTICS_DAYS);
         long totalUsers = userRepo.count();
         long totalReviews = reviewRepo.count();
         long reviewsWithAuthor = reviewRepo.countByUserIsNotNull();
@@ -122,7 +127,8 @@ public class AdminService {
 
     public Page<AdminReviewDTO> listReviews(int page, int size) {
         Page<Review> reviews = reviewRepo.findAll(
-                PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
+                PageRequest.of(Math.max(0, page), Math.min(Math.max(1, size), MAX_REVIEW_PAGE_SIZE),
+                        Sort.by(Sort.Direction.DESC, "createdAt")));
         Map<String, Long> flagCounts = flagCountsFor(reviews.getContent());
         return reviews.map(review -> toAdminReviewDTO(review, flagCounts.getOrDefault(review.getId(), 0L)));
     }

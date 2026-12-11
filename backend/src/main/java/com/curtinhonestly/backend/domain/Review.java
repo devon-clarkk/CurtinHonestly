@@ -77,7 +77,12 @@ public class Review {
     // already-populated reviews table, and Postgres rejects ADD COLUMN ... NOT NULL without a
     // default. Hibernate logs that failure and boots anyway, so the column silently never gets
     // created and every SELECT on reviews then fails. Same convention as e4ee43d.
-    @Column(nullable = false, columnDefinition = "INTEGER DEFAULT 0 NOT NULL")
+    //
+    // updatable = false: the count only ever changes through the atomic UPDATEs in
+    // ReviewRepo (incrementLikeCount / decrementLikeCount). Writing it back from an
+    // entity (a like, or an unrelated review edit) used read-modify-write, so
+    // concurrent likes overwrote each other and lost increments.
+    @Column(nullable = false, updatable = false, columnDefinition = "INTEGER DEFAULT 0 NOT NULL")
     private int likeCount = 0;
 
     // Predefined assessment/experience tags (review-experience.md #4) — a

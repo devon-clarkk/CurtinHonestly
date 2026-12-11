@@ -49,9 +49,34 @@ public class UnitService {
     public Page<UnitSummaryDTO> getAllUnits(int page, int size, String search, List<Faculty> faculties, UnitLevel level, String sortBy) {
         Sort sort = sortFor(sortBy);
 
-        Specification<Unit> spec = UnitSpecification.filterUnits(search, faculties, level);
-        Page<Unit> units = unitRepo.findAll(spec, PageRequest.of(page, size, sort));
+        Specification<Unit> spec = UnitSpecification.filterUnits(clampSearch(search), faculties, level);
+        Page<Unit> units = unitRepo.findAll(spec,
+                PageRequest.of(Math.max(0, page), clampUnitPageSize(size), sort));
         return units.map(UnitMapper::toSummaryDTO);
+    }
+
+    /**
+     * Largest page GET /units will serve. The endpoint is public, so an unbounded
+     * size let one request load and map the whole catalogue (and repeat it).
+     * 2000 rather than something smaller because the faculty hub page asks for
+     * every unit of one faculty in a single page (FACULTY_PAGE_SIZE in
+     * faculty.component.ts); the build-time unit fetch pages at 500.
+     */
+    static final int MAX_UNIT_PAGE_SIZE = 2000;
+
+    /** Longest search string GET /units will match on; longer input is cut. */
+    static final int MAX_SEARCH_LENGTH = 100;
+
+    static int clampUnitPageSize(int size) {
+        return Math.min(Math.max(1, size), MAX_UNIT_PAGE_SIZE);
+    }
+
+    static String clampSearch(String search) {
+        if (search == null) {
+            return null;
+        }
+        String trimmed = search.strip();
+        return trimmed.length() > MAX_SEARCH_LENGTH ? trimmed.substring(0, MAX_SEARCH_LENGTH) : trimmed;
     }
 
     /**

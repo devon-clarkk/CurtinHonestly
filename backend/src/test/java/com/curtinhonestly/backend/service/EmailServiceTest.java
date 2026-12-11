@@ -110,4 +110,43 @@ class EmailServiceTest {
             current = next;
         }
     }
+
+    @Test
+    void sendsToOneAddressStopAtThePerHourCapAndResumeAfterTheWindow() {
+        java.time.Instant[] now = {java.time.Instant.parse("2026-12-11T00:00:00Z")};
+        java.time.Clock clock = new java.time.Clock() {
+            @Override public java.time.ZoneId getZone() { return java.time.ZoneOffset.UTC; }
+            @Override public java.time.Clock withZone(java.time.ZoneId zone) { return this; }
+            @Override public java.time.Instant instant() { return now[0]; }
+        };
+        when(senderProvider.getIfAvailable()).thenReturn(sender);
+        EmailService service = new EmailService(senderProvider, "no-reply@curtinhonestly.com",
+                "smtp.example.test", 3, clock);
+
+        for (int i = 0; i < 5; i++) {
+            // Case and whitespace variants are the same inbox.
+            service.send(i % 2 == 0 ? "Bob@Student.Curtin.edu.au" : " bob@student.curtin.edu.au", "s", "b");
+        }
+        verify(sender, times(3)).send(any(org.springframework.mail.SimpleMailMessage.class));
+
+        // Another inbox is unaffected.
+        service.send("alice@student.curtin.edu.au", "s", "b");
+        verify(sender, times(4)).send(any(org.springframework.mail.SimpleMailMessage.class));
+
+        now[0] = now[0].plus(EmailService.RECIPIENT_WINDOW).plusSeconds(1);
+        service.send("bob@student.curtin.edu.au", "s", "b");
+        verify(sender, times(5)).send(any(org.springframework.mail.SimpleMailMessage.class));
+    }
+
+    @Test
+    void aCapOfZeroDisablesTheLimit() {
+        when(senderProvider.getIfAvailable()).thenReturn(sender);
+        EmailService service = new EmailService(senderProvider, "no-reply@curtinhonestly.com",
+                "smtp.example.test", 0, java.time.Clock.systemUTC());
+
+        for (int i = 0; i < 50; i++) {
+            service.send("bob@student.curtin.edu.au", "s", "b");
+        }
+        verify(sender, times(50)).send(any(org.springframework.mail.SimpleMailMessage.class));
+    }
 }
