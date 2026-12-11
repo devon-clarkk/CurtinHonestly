@@ -22,6 +22,7 @@ import com.curtinhonestly.backend.util.ReviewerRank;
 import jakarta.transaction.Transactional;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -88,6 +89,20 @@ public class BoardService {
         this.pseudonymSecret = pseudonymSecret;
     }
 
+    /**
+     * The pseudonym key defaults to the JWT secret. Sharing one key for two jobs
+     * means a leaked JWT secret also lets anyone who knows user ids work out
+     * whose board posts are whose, and rotating the JWT secret renames every
+     * author. Not fatal, but worth a loud line at startup.
+     */
+    @Autowired
+    void warnIfPseudonymKeyIsTheJwtSecret(@Value("${jwt.secret}") String jwtSecret) {
+        if (pseudonymSecret != null && pseudonymSecret.equals(jwtSecret)) {
+            log.warn("Board pseudonyms are keyed with the JWT secret. Set BOARDS_PSEUDONYM_SECRET "
+                    + "to a separate random value so the two can be rotated independently.");
+        }
+    }
+
     // Reads
 
     public Page<BoardThreadSummaryDTO> listGeneralThreads(int page, int size, String sort) {
@@ -149,7 +164,7 @@ public class BoardService {
         thread.setLastActivityAt(now);
 
         BoardThread saved = threadRepo.save(thread);
-        log.info("User {} started board thread {} ({})", user.getId(), saved.getId(),
+        log.info("Board thread {} started ({})", saved.getId(),
                 unit == null ? "general" : unit.getCode());
         return toDetail(saved, Page.empty());
     }
@@ -173,7 +188,7 @@ public class BoardService {
         thread.setLastActivityAt(saved.getCreatedAt());
         threadRepo.save(thread);
 
-        log.info("User {} replied to board thread {}", user.getId(), threadId);
+        log.info("Reply added to board thread {}", threadId);
         Map<String, ReviewerRank> ranks = reviewerRankService.ranksFor(Set.of(user.getId()));
         return toPost(saved, ranks, user.getId(), currentUserIsAdmin(), authorId(thread.getAuthor()));
     }
@@ -232,7 +247,7 @@ public class BoardService {
         flag.setThread(thread);
         flag.setReason(cleanReason(reason));
         flagRepo.save(flag);
-        log.info("User {} flagged board thread {}", reporter.getId(), threadId);
+        log.info("Board thread {} flagged", threadId);
     }
 
     public void flagPost(String postId, String reason) {
@@ -246,7 +261,7 @@ public class BoardService {
         flag.setPost(post);
         flag.setReason(cleanReason(reason));
         flagRepo.save(flag);
-        log.info("User {} flagged board post {}", reporter.getId(), postId);
+        log.info("Board post {} flagged", postId);
     }
 
     // Mapping (shared with BoardAdminService)

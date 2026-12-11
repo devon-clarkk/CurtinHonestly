@@ -45,7 +45,7 @@ public class ReviewFlagService {
         flag.setReview(review);
         flag.setReason(reason != null && !reason.isBlank() ? reason.trim() : null);
         flagRepo.save(flag);
-        log.info("User {} flagged review {}", user.getId(), reviewId);
+        log.info("Review {} flagged", reviewId);
         adminNotificationService.reviewFlagged(review, user, flag.getReason());
     }
 

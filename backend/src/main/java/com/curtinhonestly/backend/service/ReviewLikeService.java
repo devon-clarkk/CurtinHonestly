@@ -70,7 +70,7 @@ public class ReviewLikeService {
         campaignService.reconcileCampaignEntries(user);
         campaignService.reconcileCampaignEntries(savedReview.getUser());
 
-        log.info("User {} liked review {}", user.getId(), reviewId);
+        log.debug("Review {} liked", reviewId);
         return new ReviewLikeResponseDTO(savedReview.getId(), savedReview.getLikeCount(), true);
     }
 
@@ -93,7 +93,7 @@ public class ReviewLikeService {
         campaignService.reconcileCampaignEntries(user);
         campaignService.reconcileCampaignEntries(savedReview.getUser());
 
-        log.info("User {} unliked review {}", user.getId(), reviewId);
+        log.debug("Review {} unliked", reviewId);
         return new ReviewLikeResponseDTO(savedReview.getId(), savedReview.getLikeCount(), false);
     }
 

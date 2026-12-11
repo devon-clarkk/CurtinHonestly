@@ -288,8 +288,8 @@ public class CampaignService {
         entry.setReview(triggeringReview);
         entry.setEntryToken(generateUniqueEntryToken());
         CampaignEntry saved = campaignEntryRepo.save(entry);
-        log.info("Campaign entry {} created for user {} on review {} (campaign {})",
-                saved.getEntryToken(), user.getId(), triggeringReview.getId(), campaign.getId());
+        log.info("Campaign entry {} created on review {} (campaign {})",
+                saved.getEntryToken(), triggeringReview.getId(), campaign.getId());
         return Optional.of(saved);
     }
 

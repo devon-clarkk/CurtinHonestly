@@ -48,7 +48,7 @@ spring:
   jpa:
     hibernate:
       ddl-auto: update
-    show-sql: true
+    show-sql: false
     database-platform: org.hibernate.dialect.PostgreSQLDialect
 
   # Transactional email (SMTP). Provider-agnostic: point these at Resend / Brevo / SES.
@@ -64,11 +64,15 @@ spring:
           auth: true
           starttls:
             enable: true
+# Quiet by default, including the dev deploy: SQL bind logging writes emails,
+# password hashes and review-to-user pairs into the container logs. For verbose
+# SQL on a local machine, run with SPRING_PROFILES_ACTIVE=local
+# (application-local.yml).
 logging:
   level:
-    org.hibernate.SQL: DEBUG
-    org.hibernate.orm.jdbc.bind: TRACE
-    com.curtinhonestly.backend: DEBUG
+    org.hibernate.SQL: WARN
+    org.hibernate.orm.jdbc.bind: WARN
+    com.curtinhonestly.backend: INFO
 jwt:
   secret: ${jwt-secret:?JWT secret must be provided}
 
