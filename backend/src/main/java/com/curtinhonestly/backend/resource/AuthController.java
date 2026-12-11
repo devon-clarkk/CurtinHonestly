@@ -176,7 +176,17 @@ public class AuthController {
     // this endpoint in a request body.
     @PostMapping("/verify-student/confirm")
     public ResponseEntity<?> confirmStudent(@Valid @RequestBody ConfirmStudentRequest request) {
-        User user = verificationService.confirmStudentVerification(request.token());
+        var confirmation = verificationService.confirmStudentVerification(request.token());
+        User user = confirmation.user();
+        if (confirmation.replay()) {
+            // The link was already used and the account already holds what it grants.
+            // Report success but issue no session: a spent link must not keep working
+            // as a login link (anyone holding a forwarded email or a scanner log could
+            // otherwise mint fresh sessions, even after a password reset).
+            return ResponseEntity.ok()
+                    .header("Cache-Control", "no-store")
+                    .body(new JwtResponse(null, user.isVerifiedStudent()));
+        }
         String jwt = jwtUtil.generateToken(
                 user.getEmail(),
                 user.getRoles().stream().map(Enum::name).toList()

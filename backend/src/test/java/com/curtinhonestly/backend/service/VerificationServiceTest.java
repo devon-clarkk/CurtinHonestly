@@ -139,14 +139,34 @@ class VerificationServiceTest {
         VerificationToken token = usableToken(user);
         when(tokenRepo.findByTokenHash(sha256("raw-token"))).thenReturn(Optional.of(token));
         when(userRepo.findByEmail("bob@student.curtin.edu.au")).thenReturn(Optional.empty());
+        when(tokenRepo.markUsed(any(), any())).thenReturn(1);
 
-        User result = service().confirmStudentVerification("raw-token");
+        var confirmation = service().confirmStudentVerification("raw-token");
+        User result = confirmation.user();
 
+        assertThat(confirmation.replay()).isFalse();
         assertThat(result.isVerifiedStudent()).isTrue();
         assertThat(result.getEmail()).isEqualTo("bob@student.curtin.edu.au");
         assertThat(token.getUsedAt()).isNotNull();
         verify(userRepo).saveAndFlush(user);
-        verify(tokenRepo).save(token);
+        verify(tokenRepo).markUsed(any(), any());
+    }
+
+    @Test
+    void confirm_rejectsWhenAConcurrentRequestConsumedTheTokenFirst() throws Exception {
+        // Both requests read the token as unused; the conditional update lets only one
+        // of them claim it. The loser must not change the account.
+        User user = unverifiedUser();
+        VerificationToken token = usableToken(user);
+        when(tokenRepo.findByTokenHash(sha256("raw-token"))).thenReturn(Optional.of(token));
+        when(userRepo.findByEmail("bob@student.curtin.edu.au")).thenReturn(Optional.empty());
+        when(tokenRepo.markUsed(any(), any())).thenReturn(0);
+
+        assertThatThrownBy(() -> service().confirmStudentVerification("raw-token"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(VerificationService.STUDENT_LINK_USED);
+        assertThat(user.isVerifiedStudent()).isFalse();
+        verify(userRepo, never()).saveAndFlush(any());
     }
 
     @Test
@@ -201,14 +221,18 @@ class VerificationServiceTest {
         token.setUsedAt(Instant.now().minus(5, ChronoUnit.MINUTES));
         when(tokenRepo.findByTokenHash(sha256("raw-token"))).thenReturn(Optional.of(token));
 
-        User result = service().confirmStudentVerification("raw-token");
+        var confirmation = service().confirmStudentVerification("raw-token");
+        User result = confirmation.user();
 
         assertThat(result).isSameAs(user);
         assertThat(result.isVerifiedStudent()).isTrue();
+        // Reported as a replay so the controller issues no new session from it.
+        assertThat(confirmation.replay()).isTrue();
         // Nothing is rewritten on a replay: the token keeps its original usedAt and the
         // ownership re-check is not needed for an address the account already holds.
         verify(userRepo, never()).saveAndFlush(any());
         verify(tokenRepo, never()).save(any());
+        verify(tokenRepo, never()).markUsed(any(), any());
         verify(userRepo, never()).findByEmail(anyString());
     }
 
@@ -219,7 +243,7 @@ class VerificationServiceTest {
         token.setUsedAt(Instant.now().minus(5, ChronoUnit.MINUTES));
         when(tokenRepo.findByTokenHash(sha256("raw-token"))).thenReturn(Optional.of(token));
 
-        assertThat(service().confirmStudentVerification("raw-token")).isSameAs(user);
+        assertThat(service().confirmStudentVerification("raw-token").user()).isSameAs(user);
     }
 
     @Test
@@ -339,13 +363,43 @@ class VerificationServiceTest {
         VerificationToken token = usableResetToken(user);
         when(tokenRepo.findByTokenHash(sha256("raw-token"))).thenReturn(Optional.of(token));
         when(passwordEncoder.encode("new-password-123")).thenReturn("new-hash");
+        when(tokenRepo.markUsed(any(), any())).thenReturn(1);
 
         service().resetPassword("raw-token", "new-password-123");
 
         assertThat(user.getPassword()).isEqualTo("new-hash");
         assertThat(token.getUsedAt()).isNotNull();
         verify(userRepo).saveAndFlush(user);
-        verify(tokenRepo).save(token);
+        verify(tokenRepo).markUsed(any(), any());
+    }
+
+    @Test
+    void resetPassword_cancelsPendingStudentVerificationLinks() throws Exception {
+        // Confirming a verification link signs the browser in, so a pending one is a
+        // way back into the account. A reset is meant to lock everyone else out.
+        User user = unverifiedUser();
+        VerificationToken token = usableResetToken(user);
+        when(tokenRepo.findByTokenHash(sha256("raw-token"))).thenReturn(Optional.of(token));
+        when(passwordEncoder.encode("new-password-123")).thenReturn("new-hash");
+        when(tokenRepo.markUsed(any(), any())).thenReturn(1);
+
+        service().resetPassword("raw-token", "new-password-123");
+
+        verify(tokenRepo).invalidateOutstanding(user, VerificationPurpose.STUDENT_VERIFICATION);
+    }
+
+    @Test
+    void resetPassword_rejectsWhenAConcurrentRequestConsumedTheTokenFirst() throws Exception {
+        User user = unverifiedUser();
+        user.setPassword("old-hash");
+        VerificationToken token = usableResetToken(user);
+        when(tokenRepo.findByTokenHash(sha256("raw-token"))).thenReturn(Optional.of(token));
+        when(tokenRepo.markUsed(any(), any())).thenReturn(0);
+
+        assertThatThrownBy(() -> service().resetPassword("raw-token", "new-password-123"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(user.getPassword()).isEqualTo("old-hash");
+        assertThat(user.getTokensValidAfter()).isNull();
     }
 
     @Test
@@ -355,6 +409,7 @@ class VerificationServiceTest {
         VerificationToken token = usableResetToken(user);
         when(tokenRepo.findByTokenHash(sha256("raw-token"))).thenReturn(Optional.of(token));
         when(passwordEncoder.encode("new-password-123")).thenReturn("new-hash");
+        when(tokenRepo.markUsed(any(), any())).thenReturn(1);
 
         Instant before = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         service().resetPassword("raw-token", "new-password-123");
