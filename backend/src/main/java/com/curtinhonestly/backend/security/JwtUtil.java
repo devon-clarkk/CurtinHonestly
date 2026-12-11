@@ -3,13 +3,19 @@ package com.curtinhonestly.backend.security;
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.security.Keys;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
 import java.security.Key;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.Date;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -20,21 +26,52 @@ public class JwtUtil {
 
     private final Key secretKey;
 
-    // The signing secret that was committed to this project's public git history
-    // (removed in a later commit). If prod still uses it, tokens are forgeable —
-    // warn loudly on boot so it can't hide. See design/analysis security audit.
-    private static final String LEAKED_SECRET = "tG4Mz8q7Rs2Lp9FnXKp7dWsYmYeTb4H3";
+    // SHA-256 of the signing secret that was committed to this project's public git
+    // history (removed in a later commit). If a deployment still uses it, tokens are
+    // forgeable, so the prod profile refuses to start and other profiles warn. Only
+    // the hash is kept here so the source no longer repeats the secret itself.
+    private static final String LEAKED_SECRET_SHA256 =
+            "732bd61d9c998966ec8e696c6efa40c9c56e053f47dd1aa8879cc4f2d2186da3";
 
-    public JwtUtil(@Value("${jwt.secret}") String jwtSecret) {
-        // Keys.hmacShaKeyFor already rejects secrets under 256 bits; do not add a
-        // hard failure here — a boot-time abort would take prod down on the next
-        // dev->main promotion. A loud warning is enough.
-        if (LEAKED_SECRET.equals(jwtSecret)) {
+    @Autowired
+    public JwtUtil(@Value("${jwt.secret}") String jwtSecret, Environment environment) {
+        this(jwtSecret, environment.acceptsProfiles(Profiles.of("prod")));
+    }
+
+    public JwtUtil(String jwtSecret) {
+        this(jwtSecret, false);
+    }
+
+    JwtUtil(String jwtSecret, boolean production) {
+        // Keys.hmacShaKeyFor already rejects secrets under 256 bits. The leaked secret
+        // is long enough to pass that, so check it by value. Under the prod profile a
+        // match is fatal: anyone who has read the public history can forge any token,
+        // admin included, so serving traffic with it is worse than not starting. Other
+        // profiles only warn, so local and test setups keep working.
+        if (isLeakedSecret(jwtSecret)) {
+            if (production) {
+                throw new IllegalStateException("jwt.secret matches the value exposed in public git history. "
+                        + "Set a new JWT secret (jwt-secret) before starting the prod profile.");
+            }
             log.error("SECURITY: jwt.secret matches the value exposed in public git history. "
                     + "Rotate JWT_SECRET immediately — tokens signed with it are forgeable.");
         }
         this.secretKey = Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
     }
+
+    static boolean isLeakedSecret(String jwtSecret) {
+        if (jwtSecret == null) {
+            return false;
+        }
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(jwtSecret.getBytes(StandardCharsets.UTF_8));
+            return LEAKED_SECRET_SHA256.equals(HexFormat.of().formatHex(digest));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is unavailable", e);
+        }
+    }
+
     // Token expiration (7 days)
     private final long jwtExpirationMs = 1000 * 60 * 60 * 24 * 7;
 
