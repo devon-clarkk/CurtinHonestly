@@ -50,7 +50,7 @@ public class UnitTipService {
         tip.setText(text);
 
         UnitTip saved = tipRepo.save(tip);
-        log.info("User {} added a tip to unit {}", user.getId(), unitCode);
+        log.info("Tip added to unit {}", unitCode);
         return saved;
     }
 

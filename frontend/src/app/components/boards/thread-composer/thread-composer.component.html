@@ -4,7 +4,7 @@
   @if (!authService.isLoggedIn()) {
     <p class="board-notice">
       <a routerLink="/login">Log in</a> or <a routerLink="/register">create an account</a> to start a thread.
-      Posts are anonymous: other students see a pseudonym, never your email.
+      Posts are anonymous: other students see a pseudonym, never your email. Site administrators can see which account wrote a post.
     </p>
     <div class="board-actions">
       <button type="button" class="btn-text" (click)="cancel()">Close</button>

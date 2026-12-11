@@ -1,0 +1,10 @@
+# Local development only. Never activate this profile on a deployed environment:
+# bind logging prints every SQL parameter, including emails and password hashes.
+spring:
+  jpa:
+    show-sql: true
+logging:
+  level:
+    org.hibernate.SQL: DEBUG
+    org.hibernate.orm.jdbc.bind: TRACE
+    com.curtinhonestly.backend: DEBUG

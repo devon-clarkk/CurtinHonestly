@@ -50,32 +50,70 @@ class RecommendationEngineTest {
     // ------------------------------------------------ product owner scenario
 
     @Test
-    void fifthUnitLovedByATwinIsRecommended() {
-        List<ReviewObservation> obs = sharedFourLoved("A", "B");
+    void fifthUnitLovedByThreeTwinsIsRecommended() {
+        List<ReviewObservation> obs = sharedFourLoved("A", "B", "C", "D");
         obs.add(love("B", "U5"));
+        obs.add(love("C", "U5"));
+        obs.add(love("D", "U5"));
 
         RecommendationsDTO result = engine(obs).recommend("A", Set.of());
 
         assertThat(result.coldStart()).isFalse();
         assertThat(result.basedOnReviews()).isEqualTo(4);
-        assertThat(result.neighbourCount()).isEqualTo(1);
         assertThat(result.avoid()).isEmpty();
 
         RecommendationItemDTO u5 = find(result.recommended(), "U5");
         assertThat(u5).isNotNull();
         assertThat(u5.matchScore()).isGreaterThanOrEqualTo(95);
-        assertThat(u5.supportingStudents()).isEqualTo(1);
-        // One neighbour at about 0.72 similarity gives 100 * (1 - e^(-0.72 / 2.5)), about 25 percent
-        assertThat(u5.confidence()).isBetween(20, 30);
+        assertThat(u5.supportingStudents()).isEqualTo(3);
         assertThat(u5.reasons()).isNotEmpty().hasSizeLessThanOrEqualTo(3);
         assertThat(u5.unitName()).isEqualTo("Unit U5");
         assertThat(u5.faculty()).isEqualTo("Science and Engineering");
     }
 
+    // ------------------------------------------------------- k-anonymity
+
     @Test
-    void fifthUnitHatedByATwinLandsInAvoid() {
-        List<ReviewObservation> obs = sharedFourLoved("A", "B");
+    void unitWithFewerThanThreeSupportersIsNeverShown() {
+        // One or two supporters would let a student read a single classmate's
+        // review back out of the reasons, and probe units to link that
+        // classmate's anonymous reviews together.
+        List<ReviewObservation> obs = sharedFourLoved("A", "B", "C");
+        obs.add(love("B", "U5"));
+        obs.add(love("C", "U5"));
+        obs.add(hate("B", "B1"));
+
+        RecommendationEngine engine = engine(obs);
+        RecommendationsDTO result = engine.recommend("A", Set.of());
+
+        assertThat(find(result.recommended(), "U5")).isNull();
+        assertThat(find(result.avoid(), "U5")).isNull();
+        assertThat(find(result.avoid(), "B1")).isNull();
+        assertThat(engine.matchFor("A", Set.of(), "U5").state())
+                .isEqualTo(com.curtinhonestly.backend.dto.RecommendationUnitMatchDTO.State.NO_SIGNAL);
+        assertThat(engine.matchFor("A", Set.of(), "B1").state())
+                .isEqualTo(com.curtinhonestly.backend.dto.RecommendationUnitMatchDTO.State.NO_SIGNAL);
+    }
+
+    @Test
+    void unitMatchWithThreeSupportersIsAMatch() {
+        List<ReviewObservation> obs = sharedFourLoved("A", "B", "C", "D");
+        obs.add(love("B", "U5"));
+        obs.add(love("C", "U5"));
+        obs.add(love("D", "U5"));
+
+        var match = engine(obs).matchFor("A", Set.of(), "U5");
+
+        assertThat(match.state()).isEqualTo(com.curtinhonestly.backend.dto.RecommendationUnitMatchDTO.State.MATCH);
+        assertThat(match.supportingStudents()).isEqualTo(3);
+    }
+
+    @Test
+    void fifthUnitHatedByTwinsLandsInAvoid() {
+        List<ReviewObservation> obs = sharedFourLoved("A", "B", "C", "D");
         obs.add(hate("B", "U5"));
+        obs.add(hate("C", "U5"));
+        obs.add(hate("D", "U5"));
 
         RecommendationsDTO result = engine(obs).recommend("A", Set.of());
 
@@ -84,7 +122,7 @@ class RecommendationEngineTest {
         RecommendationItemDTO u5 = find(result.avoid(), "U5");
         assertThat(u5).isNotNull();
         assertThat(u5.matchScore()).isLessThanOrEqualTo(5);
-        assertThat(u5.reasons()).anyMatch(r -> r.contains("would not take this again"));
+        assertThat(u5.reasons()).contains("None of the 3 similar students would take this again");
     }
 
     @Test
@@ -107,27 +145,31 @@ class RecommendationEngineTest {
 
     @Test
     void disagreementLowersConfidence() {
-        List<ReviewObservation> agree = sharedFourLoved("A", "B", "C");
+        List<ReviewObservation> agree = sharedFourLoved("A", "B", "C", "D");
         agree.add(love("B", "U5"));
         agree.add(love("C", "U5"));
+        agree.add(love("D", "U5"));
         int agreed = find(engine(agree).recommend("A", Set.of()).recommended(), "U5").confidence();
 
-        List<ReviewObservation> split = sharedFourLoved("A", "B", "C");
+        List<ReviewObservation> split = sharedFourLoved("A", "B", "C", "D");
         split.add(love("B", "U5"));
-        split.add(rated("C", "U5", 3));
+        split.add(love("C", "U5"));
+        split.add(rated("D", "U5", 3));
         RecommendationsDTO result = engine(split).recommend("A", Set.of());
         RecommendationItemDTO u5 = find(result.recommended(), "U5");
         assertThat(u5).isNotNull();
         assertThat(u5.confidence()).isLessThan(agreed);
-        assertThat(u5.reasons()).contains("1 of 2 similar students would take this again");
+        assertThat(u5.reasons()).contains("2 of 3 similar students would take this again");
     }
 
     @Test
     void reasonsOnlyNameUnitsTheTargetReviewed() {
-        List<ReviewObservation> obs = sharedFourLoved("A", "B");
-        obs.add(love("B", "U5"));
-        obs.add(love("B", "B1"));
-        obs.add(love("B", "B2"));
+        List<ReviewObservation> obs = sharedFourLoved("A", "B", "C", "D");
+        for (String u : List.of("B", "C", "D")) {
+            obs.add(love(u, "U5"));
+            obs.add(love(u, "B1"));
+            obs.add(love(u, "B2"));
+        }
 
         RecommendationsDTO result = engine(obs).recommend("A", Set.of());
 
@@ -147,9 +189,11 @@ class RecommendationEngineTest {
 
     @Test
     void reviewedAndCompletedUnitsAreNeverRecommended() {
-        List<ReviewObservation> obs = sharedFourLoved("A", "B");
-        obs.add(love("B", "U5"));
-        obs.add(love("B", "B1"));
+        List<ReviewObservation> obs = sharedFourLoved("A", "B", "C", "D");
+        for (String u : List.of("B", "C", "D")) {
+            obs.add(love(u, "U5"));
+            obs.add(love(u, "B1"));
+        }
 
         RecommendationsDTO result = engine(obs).recommend("A", Set.of("u5"));
 

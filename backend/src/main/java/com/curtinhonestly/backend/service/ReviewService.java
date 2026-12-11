@@ -68,7 +68,7 @@ public class ReviewService {
 
         // Load User entity
         User user = userRepo.findByEmail(username)
-                .orElseThrow(() -> new RuntimeException("User not found: " + username));
+                .orElseThrow(() -> new RuntimeException("User not found"));
 
         // Check for profanity
         if (profanityFilterService.containsProfanity(request.reviewText())) {
@@ -102,7 +102,7 @@ public class ReviewService {
         review.setUnit(unit);
         review.setUser(user);
 
-        log.info("Review added by user: {}", username);
+        log.info("Review added for unit {}", unit.getCode());
 
         Review saved = reviewRepo.save(review);
         unitAggregateService.recalculateForUnit(unit.getId());
