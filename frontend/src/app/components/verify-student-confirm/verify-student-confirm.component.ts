@@ -22,7 +22,12 @@ type ConfirmState = 'ready' | 'submitting' | 'success' | 'error';
       } @else if (state() === 'success') {
         <h1>You're verified! 🎉</h1>
         <p>Your account now shows the <strong>Verified Curtin Student</strong> badge.</p>
-        <a routerLink="/account" class="btn">Go to my account</a>
+        @if (needsSignIn()) {
+          <p>This link had already been used, so it didn't sign you in. Sign in with your student email to continue.</p>
+          <a routerLink="/login" class="btn">Sign in</a>
+        } @else {
+          <a routerLink="/account" class="btn">Go to my account</a>
+        }
       } @else {
         <h1>We couldn't verify that link</h1>
         <p>{{ errorMessage() }}</p>
@@ -46,6 +51,9 @@ export class VerifyStudentConfirmComponent implements OnInit {
 
   state = signal<ConfirmState>('ready');
   errorMessage = signal<string>('This verification link could not be confirmed.');
+  // True when the link was already used and this browser has no session: the
+  // backend confirms the verification but no longer signs anyone in from a spent link.
+  needsSignIn = signal(false);
 
   // Held in memory only, between reading it from the URL and posting it. It is
   // deliberately not a signal or anything else that ends up in the template.
@@ -92,9 +100,13 @@ export class VerifyStudentConfirmComponent implements OnInit {
     this.state.set('submitting');
 
     this.authService.confirmStudentVerification(this.token).subscribe({
-      next: () => {
+      next: (response) => {
         this.token = null;
         this.state.set('success');
+        if (!response.token && !this.authService.isLoggedIn()) {
+          this.needsSignIn.set(true);
+          return;
+        }
         // Refresh cached email/verified state (the account email may have switched).
         this.authService.refreshAccountStatus().subscribe({ error: () => {} });
       },

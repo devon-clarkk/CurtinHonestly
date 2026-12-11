@@ -96,6 +96,13 @@ public class VerificationService {
     }
 
     /**
+     * Outcome of {@link #confirmStudentVerification}. {@code replay} is true when the
+     * link had already been used and the call only reports that the verification it
+     * asked for is in place. The caller must not mint a session for a replay.
+     */
+    public record StudentConfirmation(User user, boolean replay) {}
+
+    /**
      * Confirm a token from an emailed link: mark the account verified (and switch
      * its login email to the verified student address), then consume the token.
      *
@@ -107,12 +114,15 @@ public class VerificationService {
      * link is dead when the verification it asked for has in fact happened. The expiry
      * bound is what keeps this from turning every old verification email into a
      * standing login link: after {@code expiresAt} a used token is dead for good.
+     * A replay is reported as such ({@link StudentConfirmation#replay()}) so the
+     * controller answers success without issuing a new session: a forwarded email,
+     * a scanner's log or browser history must not become a way to sign in.
      *
      * <p>Every rejection is logged at INFO with the branch it hit, so a "could not
      * verify" report can be diagnosed from the logs without the raw token or the
      * address (the user id identifies the account well enough).
      */
-    public User confirmStudentVerification(String rawToken) {
+    public StudentConfirmation confirmStudentVerification(String rawToken) {
         String tokenHash = hash(rawToken);
         VerificationToken token = tokenRepo.findByTokenHash(tokenHash).orElse(null);
         if (token == null) {
@@ -140,7 +150,7 @@ public class VerificationService {
                 log.info("Student-verification confirm for user {}: token already used at {} but the account "
                         + "already holds that verification; treating the replay as success", user.getId(),
                         token.getUsedAt());
-                return user;
+                return new StudentConfirmation(user, true);
             }
             log.info("Student-verification confirm rejected for user {}: token already used at {} "
                     + "(account verified={}, expired={})", user.getId(), token.getUsedAt(),
@@ -156,15 +166,20 @@ public class VerificationService {
         // Re-check ownership at confirm time: the address may have been claimed since the link was issued.
         assertEmailNotTakenByOther(studentEmail, user);
 
+        // Claim the token atomically before changing the account, so two concurrent
+        // confirms of the same link cannot both pass the usedAt check above.
+        if (tokenRepo.markUsed(token.getId(), now) != 1) {
+            log.info("Student-verification confirm rejected for user {}: token consumed concurrently", user.getId());
+            throw new IllegalArgumentException(STUDENT_LINK_USED);
+        }
+        token.setUsedAt(now);
+
         user.setEmail(studentEmail);
         user.setVerifiedStudent(true);
         userRepo.saveAndFlush(user);
 
-        token.setUsedAt(now);
-        tokenRepo.save(token);
-
-        log.info("User {} confirmed student verification for {}", user.getId(), studentEmail);
-        return user;
+        log.info("User {} confirmed student verification", user.getId());
+        return new StudentConfirmation(user, false);
     }
 
     /**
@@ -217,6 +232,14 @@ public class VerificationService {
             throw new IllegalArgumentException("This reset link has expired or has already been used.");
         }
 
+        // Claim the token atomically first, so two concurrent submissions of the same
+        // link cannot both reset the password.
+        Instant now = Instant.now();
+        if (tokenRepo.markUsed(token.getId(), now) != 1) {
+            throw new IllegalArgumentException("This reset link has expired or has already been used.");
+        }
+        token.setUsedAt(now);
+
         User user = token.getUser();
         user.setPassword(passwordEncoder.encode(newPassword));
         // Cut every session that predates the reset. A reset is what someone does
@@ -227,8 +250,9 @@ public class VerificationService {
         user.setTokensValidAfter(Instant.now().truncatedTo(ChronoUnit.SECONDS));
         userRepo.saveAndFlush(user);
 
-        token.setUsedAt(Instant.now());
-        tokenRepo.save(token);
+        // A pending student-verification link is also a way back into the account
+        // (confirming it signs the browser in), so a reset kills those too.
+        tokenRepo.invalidateOutstanding(user, VerificationPurpose.STUDENT_VERIFICATION);
 
         log.info("User {} completed a password reset; sessions issued before now are invalidated", user.getId());
     }

@@ -30,6 +30,13 @@ export interface JwtResponse {
   verifiedStudent: boolean;
 }
 
+// confirmStudentVerification's reply: token is null when the link had already
+// been used, because a spent link no longer signs anyone in.
+export interface StudentConfirmResponse {
+  token: string | null;
+  verifiedStudent: boolean;
+}
+
 export interface MessageResponse {
   message: string;
 }
@@ -138,12 +145,19 @@ export class AuthService {
   }
 
   // Completes verification from the emailed link; logs the user in as verified.
+  // A link that was already used comes back as a success with no token: the
+  // verification is in place but no new session is issued, so keep whatever
+  // session this browser already has and let the page ask the person to sign in.
   // POST with the token in the body, never a GET query param: this call consumes
   // a single-use token and returns a session, and a token in a URL leaks through
   // Referer headers, browser history, and proxy logs (security audit finding #5).
-  confirmStudentVerification(token: string): Observable<JwtResponse> {
-    return this.http.post<JwtResponse>(`${this.apiUrl}/verify-student/confirm`, { token }).pipe(
-      tap(response => this.persistSession(response.token, response.verifiedStudent, null))
+  confirmStudentVerification(token: string): Observable<StudentConfirmResponse> {
+    return this.http.post<StudentConfirmResponse>(`${this.apiUrl}/verify-student/confirm`, { token }).pipe(
+      tap(response => {
+        if (response.token) {
+          this.persistSession(response.token, response.verifiedStudent, null);
+        }
+      })
     );
   }
 
