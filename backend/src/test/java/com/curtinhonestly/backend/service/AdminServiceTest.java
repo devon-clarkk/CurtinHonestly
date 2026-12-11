@@ -361,4 +361,24 @@ class AdminServiceTest {
         review.setLikeCount(3);
         return review;
     }
+
+    @Test
+    void analyticsPeriodIsCappedSoTheDailySeriesStaysBounded() {
+        AdminAnalyticsDTO analytics = service().getAnalytics(Integer.MAX_VALUE);
+
+        assertThat(analytics.periodDays()).isEqualTo(AdminService.MAX_ANALYTICS_DAYS);
+        assertThat(analytics.signupsAndReviewsOverTime()).hasSize(AdminService.MAX_ANALYTICS_DAYS);
+    }
+
+    @Test
+    void listReviewsClampsPageAndSize() {
+        when(reviewRepo.findAll(any(Pageable.class))).thenReturn(new PageImpl<>(List.of()));
+
+        service().listReviews(-3, 1_000_000);
+
+        org.mockito.ArgumentCaptor<Pageable> captor = org.mockito.ArgumentCaptor.forClass(Pageable.class);
+        verify(reviewRepo).findAll(captor.capture());
+        assertThat(captor.getValue().getPageNumber()).isZero();
+        assertThat(captor.getValue().getPageSize()).isEqualTo(AdminService.MAX_REVIEW_PAGE_SIZE);
+    }
 }

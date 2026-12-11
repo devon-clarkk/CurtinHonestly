@@ -60,6 +60,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
             // otherwise POST /boards/threads/{id}/flags would fall into the review-flag
             // bucket instead of this one.
             new Limit("POST", "/boards", MatchType.PREFIX, 10, Duration.ofMinutes(10)),
+            // Like toggles: POST and DELETE /reviews/{id}/likes share one bucket (the key is
+            // ip + path, and both entries use the same path). Each toggle reconciles campaign
+            // entries for the liker and the author, so an unthrottled loop multiplies DB load.
+            new Limit("POST", "/likes", MatchType.SUFFIX, 60, Duration.ofMinutes(1)),
+            new Limit("DELETE", "/likes", MatchType.SUFFIX, 60, Duration.ofMinutes(1)),
             // Flag spam defence — suffix match, same reasoning as tips above.
             new Limit("POST", "/flags", MatchType.SUFFIX, 10, Duration.ofMinutes(10)),
             // Unit resource click beacon: POST /units/{code}/resources/{id}/clicks is public and

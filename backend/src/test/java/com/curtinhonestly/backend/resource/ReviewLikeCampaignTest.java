@@ -109,6 +109,12 @@ class ReviewLikeCampaignTest {
         Review review = reviewRepo.findById(created.review().getId()).orElseThrow();
         assertThat(review.getLikeCount()).isZero();
 
+        // @WithMockUser made the author the current user so the service call above could
+        // create the review. Spring Security's MockMvc support carries that test context
+        // into every request, where it outranks the bearer token, so without clearing it
+        // the like below is sent as the author and rejected as a self-like.
+        org.springframework.security.test.context.TestSecurityContextHolder.clearContext();
+
         String likerToken = jwtUtil.generateToken(liker.getEmail(), List.of("ROLE_USER"));
 
         mockMvc.perform(post("/reviews/" + review.getId() + "/likes")

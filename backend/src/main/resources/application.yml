@@ -81,6 +81,9 @@ app:
     from: ${MAIL_FROM:no-reply@curtinhonestly.com}
     verification-token-ttl-hours: ${VERIFICATION_TOKEN_TTL_HOURS:24}
     reset-token-ttl-hours: ${RESET_TOKEN_TTL_HOURS:1}
+    # Most mails EmailService sends to one address per hour (per replica); extra
+    # mails are logged and dropped. Covers admin alerts too. 0 disables the cap.
+    max-per-recipient-per-hour: ${MAIL_MAX_PER_RECIPIENT_PER_HOUR:20}
   notifications:
     # Email alerts to the site owner (new signups, new reviews, and whatever else is
     # ticked on the admin dashboard's Notifications page). This address is the

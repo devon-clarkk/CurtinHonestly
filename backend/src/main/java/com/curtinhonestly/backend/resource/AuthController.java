@@ -76,7 +76,7 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<?> login(@RequestBody LoginRequest request) {
+    public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request) {
         log.info("Login attempt for email: {}", request.email());
 
         try {
@@ -111,7 +111,7 @@ public class AuthController {
     // promo code on the account page. Returns the refreshed account so the new
     // campaign(s) and any credited entries appear immediately.
     @PostMapping("/me/campaigns")
-    public ResponseEntity<AccountDTO> enrolInCampaign(@RequestBody EnrolCampaignRequest request) {
+    public ResponseEntity<AccountDTO> enrolInCampaign(@Valid @RequestBody EnrolCampaignRequest request) {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         campaignService.enrolCurrentUserByCode(email, request.code());
         return ResponseEntity.ok(accountFor(userService.getUserByEmail(email)));
@@ -128,7 +128,7 @@ public class AuthController {
     }
 
     @PatchMapping("/me")
-    public ResponseEntity<?> updateEmail(@RequestBody UpdateEmailRequest request) {
+    public ResponseEntity<?> updateEmail(@Valid @RequestBody UpdateEmailRequest request) {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
 
         User user = userService.updateEmail(email, request.newEmail(), request.password());
@@ -140,7 +140,7 @@ public class AuthController {
     }
 
     @DeleteMapping("/me")
-    public ResponseEntity<?> deleteAccount(@RequestBody DeleteAccountRequest request) {
+    public ResponseEntity<?> deleteAccount(@Valid @RequestBody DeleteAccountRequest request) {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
 
         userService.deleteAccount(email, request.password(), request.deleteReviews());
@@ -148,7 +148,7 @@ public class AuthController {
     }
 
     @PostMapping("/verify-student")
-    public ResponseEntity<?> verifyStudent(@RequestBody VerifyStudentRequest request) {
+    public ResponseEntity<?> verifyStudent(@Valid @RequestBody VerifyStudentRequest request) {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
 
         try {
@@ -205,16 +205,36 @@ public class AuthController {
     }
 
     // Password floor matches VerificationService.resetPassword (min 8) so the
-    // strength policy is consistent between signup and reset.
-    public record RegisterRequest(@NotBlank @Email String email, @NotBlank @Size(min = 8, max = 200) String password, String ref, String promoCode) {}
-    public record LoginRequest(String email, String password) {}
-    public record VerifyStudentRequest(String studentEmail, String password) {}
-    public record ConfirmStudentRequest(@NotBlank String token) {}
-    public record UpdateEmailRequest(String newEmail, String password) {}
-    public record EnrolCampaignRequest(String code) {}
-    public record DeleteAccountRequest(String password, boolean deleteReviews) {}
-    public record ForgotPasswordRequest(@NotBlank @Email String email) {}
-    public record ResetPasswordRequest(@NotBlank String token, @NotBlank String newPassword) {}
+    // strength policy is consistent between signup and reset. The ceiling is BCrypt's
+    // 72-byte input limit: Spring Security 6.5 rejects longer input with an exception,
+    // so a longer password could be submitted but never hashed.
+    //
+    // Emails are capped at 254 characters (the SMTP path limit) and must parse as an
+    // address, which also keeps CR/LF out of the log lines that mention them.
+    // Passwords on endpoints that only CHECK an existing password are capped at a
+    // generous MAX_CHECKED_PASSWORD instead of 72, so an account whose password
+    // predates the 72-byte rule is never locked out; the cap only stops a megabyte
+    // password being fed to BCrypt.
+    static final int MAX_EMAIL = 254;
+    static final int MAX_NEW_PASSWORD = 72;
+    static final int MAX_CHECKED_PASSWORD = 1024;
+    static final int MAX_TOKEN = 512;
+
+    public record RegisterRequest(@NotBlank @Email @Size(max = MAX_EMAIL) String email,
+                                  @NotBlank @Size(min = 8, max = MAX_NEW_PASSWORD) String password,
+                                  @Size(max = 200) String ref, @Size(max = 200) String promoCode) {}
+    public record LoginRequest(@NotBlank @Email @Size(max = MAX_EMAIL) String email,
+                               @NotBlank @Size(max = MAX_CHECKED_PASSWORD) String password) {}
+    public record VerifyStudentRequest(@NotBlank @Email @Size(max = MAX_EMAIL) String studentEmail,
+                                       @Size(max = MAX_CHECKED_PASSWORD) String password) {}
+    public record ConfirmStudentRequest(@NotBlank @Size(max = MAX_TOKEN) String token) {}
+    public record UpdateEmailRequest(@NotBlank @Email @Size(max = MAX_EMAIL) String newEmail,
+                                     @Size(max = MAX_CHECKED_PASSWORD) String password) {}
+    public record EnrolCampaignRequest(@Size(max = 200) String code) {}
+    public record DeleteAccountRequest(@Size(max = MAX_CHECKED_PASSWORD) String password, boolean deleteReviews) {}
+    public record ForgotPasswordRequest(@NotBlank @Email @Size(max = MAX_EMAIL) String email) {}
+    public record ResetPasswordRequest(@NotBlank @Size(max = MAX_TOKEN) String token,
+                                       @NotBlank @Size(max = MAX_NEW_PASSWORD) String newPassword) {}
     public record JwtResponse(String token, boolean verifiedStudent) {}
     public record MessageResponse(String message) {}
 }

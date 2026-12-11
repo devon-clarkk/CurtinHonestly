@@ -205,4 +205,36 @@ class RateLimitFilterTest {
         assertThat(response.getStatus()).isEqualTo(429);
         verifyNoInteractions(chain);
     }
+
+    @Test
+    void likeTogglesShareOneBucketAcrossPostAndDeleteAndReviews() throws Exception {
+        // 30 likes and 30 unlikes on different reviews exhaust the shared 60/min bucket...
+        for (int i = 0; i < 30; i++) {
+            hit("POST", "/reviews/review-" + i + "/likes");
+            hit("DELETE", "/reviews/review-" + i + "/likes");
+        }
+        MockHttpServletRequest next = new MockHttpServletRequest("POST", "/reviews/review-new/likes");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FilterChain chain = mock(FilterChain.class);
+
+        filter.doFilter(next, response, chain);
+
+        assertThat(response.getStatus()).isEqualTo(429);
+        verifyNoInteractions(chain);
+    }
+
+    @Test
+    void exhaustedLikeBucketDoesNotThrottleReviewCreation() throws Exception {
+        for (int i = 0; i < 60; i++) {
+            hit("POST", "/reviews/review-" + i + "/likes");
+        }
+        MockHttpServletRequest create = new MockHttpServletRequest("POST", "/reviews");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FilterChain chain = mock(FilterChain.class);
+
+        filter.doFilter(create, response, chain);
+
+        verify(chain).doFilter(create, response);
+        assertThat(response.getStatus()).isEqualTo(200);
+    }
 }

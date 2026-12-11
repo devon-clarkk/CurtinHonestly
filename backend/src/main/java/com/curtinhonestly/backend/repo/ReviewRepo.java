@@ -2,6 +2,9 @@ package com.curtinhonestly.backend.repo;
 
 import com.curtinhonestly.backend.domain.Review;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
@@ -11,6 +14,19 @@ import java.util.Optional;
 @Repository
 public interface ReviewRepo extends JpaRepository<Review, String> {
     Optional<Review> findById(String id);
+
+    // Atomic like counter updates. Done in SQL so concurrent likes on one review
+    // cannot lose increments the way read-modify-write on the entity did.
+    @Modifying(flushAutomatically = true)
+    @Query("update Review r set r.likeCount = r.likeCount + 1 where r.id = :id")
+    int incrementLikeCount(@Param("id") String id);
+
+    @Modifying(flushAutomatically = true)
+    @Query("update Review r set r.likeCount = r.likeCount - 1 where r.id = :id and r.likeCount > 0")
+    int decrementLikeCount(@Param("id") String id);
+
+    @Query("select r.likeCount from Review r where r.id = :id")
+    Optional<Integer> findLikeCountById(@Param("id") String id);
     List<Review> findByUnit_Id(String unitId);
     List<Review> findByUnit_IdOrderByCreatedAtDesc(String unitId);
     List<Review> findByUser_IdOrderByCreatedAtDesc(String userId);
