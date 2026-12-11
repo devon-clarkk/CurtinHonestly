@@ -1,4 +1,10 @@
 #!/usr/bin/python3
+# ##########################################################################
+# WARNING: LOCAL DEVELOPMENT ONLY. NEVER RUN THIS AGAINST DEV OR PROD.
+# It registers a hardcoded admin account with a known password and bulk
+# inserts seed data. Pointed at a live backend it would create a publicly
+# known admin login. BASE_URL must stay on localhost.
+# ##########################################################################
 import json
 import requests
 import re

@@ -87,7 +87,7 @@ app:
     # starting point; an address saved on that page takes precedence. Alerts go out
     # through the same spring.mail.* relay as the verification emails, so with
     # MAIL_HOST unset they are logged rather than sent.
-    admin-email: ${ADMIN_NOTIFICATION_EMAIL:DevonClark.contact@gmail.com}
+    admin-email: ${ADMIN_NOTIFICATION_EMAIL:}
     # Base URL of the admin dashboard, used for the links inside those alerts.
     admin-base-url: ${ADMIN_BASE_URL:http://localhost:4201}
   boards:

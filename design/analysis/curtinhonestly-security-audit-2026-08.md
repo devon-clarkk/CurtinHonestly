@@ -30,16 +30,16 @@ Overall the codebase is in good shape: JPA is used with parameterised queries th
 **Files:** git history of `backend/src/main/resources/application.yml` (removed in commit `0eed46b`, still present in commits `bf450b0` / `a69aa39`). Current file at `backend/src/main/resources/application.yml:54` correctly reads `jwt.secret: ${jwt-secret:?...}`.
 
 **What's exposed:** the repository `https://github.com/devon-clarkk/CurtinHonestly.git` is **PUBLIC** (`gh repo view` → `PUBLIC`). Its history contains:
-- `jwt.secret: tG4Mz8q7Rs2Lp9FnXKp7dWsYmYeTb4H3`
-- datasource `password: CurtinHonestly`
+- `jwt.secret: [redacted]`
+- datasource `password: [redacted]`
 
-**Concrete exploit:** the JWT filter authenticates by the token's `subject` and then loads authorities from the DB for that email (`JwtAuthenticationFilter.java:42-55`, `UserDetailsServiceImpl.java`). So anyone who knows the HS256 secret can mint a token with `subject = <any admin's email>` and immediately gets `ROLE_ADMIN` — full admin takeover (delete users/reviews/units, read every user's email, dump campaign entrants). The secret is public. If the production `JWT_SECRET` env var is still `tG4Mz8q7...`, the site is compromised right now.
+**Concrete exploit:** the JWT filter authenticates by the token's `subject` and then loads authorities from the DB for that email (`JwtAuthenticationFilter.java:42-55`, `UserDetailsServiceImpl.java`). So anyone who knows the HS256 secret can mint a token with `subject = <any admin's email>` and immediately gets `ROLE_ADMIN` — full admin takeover (delete users/reviews/units, read every user's email, dump campaign entrants). The secret is public. If the production `JWT_SECRET` env var is still the old leaked value, the site is compromised right now.
 
 **Fix (code):** already done in `0eed46b` — the secret is no longer in source and is required from env. Nothing to change in code.
 
 **Devon action items (cannot be done from code):**
 1. **Rotate `JWT_SECRET` in prod (and dev) to a fresh 256-bit random value** — e.g. `openssl rand -base64 48`. Rotating invalidates all existing tokens (acceptable; users log in again). Do this even if you think prod already uses a different value, because you cannot prove the exposed one was never deployed.
-2. **Rotate the database password** `CurtinHonestly` if it was ever the real prod/dev credential.
+2. **Rotate the database password** (value [redacted]) if it was ever the real prod/dev credential.
 3. Optional but recommended: purge the secrets from history (`git filter-repo`) or accept that they are permanently public and rely on rotation. Rotation is the load-bearing step.
 
 ---
@@ -246,7 +246,7 @@ Committed, **not deployed**. Deployment is Devon's dev→main promotion.
 ## Devon action items (cannot be fixed in code)
 
 1. **Rotate `JWT_SECRET`** in prod and dev to a fresh 256-bit random value (finding #1). Highest priority.
-2. **Rotate the DB password** if `CurtinHonestly` was ever a real credential (finding #1).
+2. **Rotate the DB password** if the old default ([redacted]) was ever a real credential (finding #1).
 3. **Verify the `X-Forwarded-For` shape on dev** (finding #3) and set `app.ratelimit.trusted-proxy-count` accordingly (0 if the ingress does not append). One-time check.
 4. Consider a shared rate-limit store (Redis) if the backend ever runs more than one replica (finding #3 note).
 5. **Decide whether to close finding #7's residual** by requiring email activation before a new account can log in. That removes the last inference path, at the cost of adding a confirmation step to signup. It is a conversion trade-off, so it is your call rather than a security default. Everything cheaper than that is already done.
