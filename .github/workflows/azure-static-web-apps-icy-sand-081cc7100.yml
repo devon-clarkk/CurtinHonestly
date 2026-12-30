@@ -4,6 +4,13 @@ on:
   push:
     branches:
       - main
+  # Unit pages are prerendered, and the browser reuses the review data baked
+  # into each page on first load, so a review posted after a deploy stays
+  # hidden from logged-out visitors, the sitemap and the robots tag until the
+  # next build. A weekly rebuild keeps them at most a week behind when nothing
+  # else is pushed. 18:00 UTC Sunday is 2 AM Monday in Perth.
+  schedule:
+    - cron: '0 18 * * 0'
   workflow_dispatch:
 
 jobs:
